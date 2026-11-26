@@ -271,7 +271,7 @@ function buildTemplateAndInputs() {
           type: "text",
           fontName: "Frutiger_baked",
           fontSize: 9,
-          position: { x: 14, y: 38.564 },
+          position: { x: 14, y: 41 },
           width: 120,
           height: 25,
         },
