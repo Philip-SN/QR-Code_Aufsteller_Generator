@@ -58,6 +58,7 @@
   .cards-cont {
     display: grid;
     grid-template-columns: 1fr;
+    grid-template-rows: auto auto 1fr;
     flex-grow: 1;
     gap: calc(var(--cardPadding) * 1.618);
 
@@ -68,6 +69,7 @@
 
   .card {
     padding: var(--cardPadding);
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: calc(var(--cardPadding) / 1.618);
@@ -76,8 +78,13 @@
     background: var(--cardBg);
     box-shadow: 0 0.125rem 0.333rem var(--inputBg);
 
-    &:nth-child(1 of .card) {
-      align-self: start;
+    &:has(.pdf-preview-cont) {
+      align-self: stretch;
+
+      @media (width >= 1200px) {
+        grid-column: 2 / -1;
+        grid-row: 1 / -1;
+      }
     }
   }
 
@@ -136,7 +143,7 @@
 
   .text-input {
     padding: 0.5em 0.75em;
-    width: 100%;
+    width: 100cqw;
     border: var(--inputBorderSize) solid var(--inputBg);
     border-radius: var(--btnBorderRadius);
     background: var(--inputBg);

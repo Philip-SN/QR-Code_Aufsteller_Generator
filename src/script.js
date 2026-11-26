@@ -1,9 +1,9 @@
 import { generate } from "@pdfme/generator";
-import { barcodes, image, svg } from "@pdfme/schemas";
+import { barcodes, image, svg, text } from "@pdfme/schemas";
 
 //##################
 // GLOBAL VARIABLES
-const TEMPLATE_FILE_NAME = "QR-Code_Aufsteller_TEMPLATE.pdf";
+const TEMPLATE_FILE_NAME = "SN Card QR-Code Aufsteller Template 2026 148x210 offset.pdf";
 let debounceTimer = null;
 
 //###############
@@ -12,6 +12,7 @@ const plugins = {
   qrcode: barcodes.qrcode,
   image,
   svg,
+  text,
 };
 
 //##############
@@ -19,12 +20,14 @@ const plugins = {
 /**
  * @typedef {Object} State
  * @property {"text" | "image"} mode - current input mode
- * @property {string} inputText - input text to use for QR-Code when mode is set to "text"
+ * @property {string} inputUrlString - input string to use for QR-Code when mode is set to "text"
  * @property {boolean} imageIsSvg - bool if the input image is an SVG
  * @property {string | ImageData | null} inputImageData - loaded image data (e.g., base64 string, URL, or ImageData)
  * @property {string} inputImageName - original filename of the loaded image
  * @property {string} inputImageSizeText - human-readable file size string (e.g., "200 KB") of the uploaded image
+ * @property {string} inputPartnerString - input string to use as text on the second page
  * @property {Uint8Array | null} templatePdfBytes - raw byte array of the template PDF
+ * @property {Uint8Array | null} customFontBytes - raw byte array of the custom font
  * @property {boolean} isGenerating - bool indicating an active PDF build process
  * @property {Blob | null} currentPdfBlob - PDF binary as a Blob
  * @property {string | null} currentPdfUrl - object URL (`blob:...`) of `currentPdfBlob`
@@ -33,12 +36,14 @@ const plugins = {
 /** @type {State} */
 const state = {
   mode: "text",
-  inputText: "https://www.sn.at/sn-card/",
+  inputUrlString: "https://www.sn.at/sn-card/",
   imageIsSvg: false,
   inputImageData: null,
   inputImageName: "",
   inputImageSizeText: "",
+  inputPartnerString: "",
   templatePdfBytes: null,
+  customFontBytes: null,
   isGenerating: false,
   currentPdfBlob: null,
   currentPdfUrl: null,
@@ -63,6 +68,8 @@ const elements = {
   imgFileName: document.querySelector("#imgFileName"),
   imgFileSize: document.querySelector("#imgFileSize"),
   removeImgBtn: document.querySelector("#removeImgBtn"),
+  // partner input
+  partnerInput: document.querySelector("#partnerInput"),
   // preview section
   previewStatus: document.querySelector("#previewStatus"),
   pdfPreviewFrame: document.querySelector("#pdfPreviewFrame"),
@@ -87,15 +94,36 @@ if (document.readyState === "complete") {
 // FUNCTIONS
 async function init() {
   setupEventListeners();
+  const errorElements = [];
+  const promises = [];
 
   try {
-    await loadTemplatePdf();
-    executePdfGeneration();
+    const templatePromise = await loadTemplatePdf();
+    promises.push(templatePromise);
   } catch (err) {
     console.error("loading template failed:", err);
-    elements.previewStatus.innerHTML = `<span style="color: #ef4444;">keine Vorlage gefunden!</span>`;
+    errorElements.push("PDF-Template");
     alert(err.message);
   }
+
+  try {
+    const customFontPromise = await loadCustomFont();
+    promises.push(customFontPromise);
+  } catch (err) {
+    console.error("loading custom font failed:", err);
+    errorElements.push("Schrift");
+    alert(err.message);
+  }
+
+  Promise.allSettled(promises).then(() => {
+    if (errorElements.length > 0) {
+      elements.previewStatus.innerHTML = `<span style="color: #ef4444;">${errorElements.join(" & ")} nicht gefunden!</span>`;
+    }
+  });
+
+  Promise.all(promises).then(() => {
+    executePdfGeneration();
+  });
 }
 
 function formatBytes(bytes) {
@@ -137,7 +165,7 @@ async function fileToRasterPng(file) {
   });
 }
 
-// load static template PDF from static folder
+// load template PDF
 async function loadTemplatePdf() {
   const candidateUrls = [`./${TEMPLATE_FILE_NAME}`, TEMPLATE_FILE_NAME, new URL(TEMPLATE_FILE_NAME, window.location.href).href];
 
@@ -161,17 +189,44 @@ async function loadTemplatePdf() {
   throw new Error(`Die Vorlage "${TEMPLATE_FILE_NAME}" konnte nicht gefunden oder geladen werden.`);
 }
 
+// load custom font
+async function loadCustomFont() {
+  const customFontFileName = "Frutiger_baked.ttf";
+  const candidateUrls = [`./${customFontFileName}`, customFontFileName, new URL(customFontFileName, window.location.href).href];
+
+  for (const url of candidateUrls) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        const header = new TextDecoder().decode(bytes.slice(0, 5));
+        console.log("header returned:", header);
+        // if (header.startsWith("%PDF")) {
+        state.customFontBytes = bytes;
+        return;
+        // }
+      }
+    } catch {
+      // fail and try next url
+    }
+  }
+
+  throw new Error(`Die Schrift "${customFontFileName}" konnte nicht gefunden oder geladen werden.`);
+}
+
 // PDF generation
 function buildTemplateAndInputs() {
   let qrType = "qrcode";
   let qrContent = "https://www.sn.at/sn-card/";
+  let partnerText = "";
 
   switch (state?.mode) {
     case "text":
-      if (state?.inputText.trim()) {
-        qrContent = state.inputText.trim();
+      if (state?.inputUrlString.trim()) {
+        qrContent = state.inputUrlString.trim();
       } else {
-        console.error("got input mode 'text', but faulty input. got:", state?.inputText);
+        console.error("got input mode 'text', but faulty input. got:", state?.inputUrlString);
       }
       break;
 
@@ -194,6 +249,10 @@ function buildTemplateAndInputs() {
       break;
   }
 
+  if (state?.inputPartnerString.trim()) {
+    partnerText = state.inputPartnerString.trim();
+  }
+
   const template = {
     basePdf: state.templatePdfBytes,
     schemas: [
@@ -201,16 +260,26 @@ function buildTemplateAndInputs() {
         {
           name: "aufsteller_code",
           type: qrType,
-          position: { x: 49, y: 75 },
-          width: 50,
-          height: 50,
+          position: { x: 56.5, y: 82.78 },
+          width: 35,
+          height: 35,
         },
       ],
-      [], // page 2 unmodified
+      [
+        {
+          name: "partner_text",
+          type: "text",
+          fontName: "Frutiger_baked",
+          fontSize: 9,
+          position: { x: 14, y: 38.564 },
+          width: 120,
+          height: 25,
+        },
+      ],
     ],
   };
 
-  const inputs = [{ aufsteller_code: qrContent }];
+  const inputs = [{ aufsteller_code: qrContent, partner_text: partnerText }];
 
   return { template, inputs };
 }
@@ -229,7 +298,7 @@ async function executePdfGeneration() {
 
   try {
     const { template, inputs } = buildTemplateAndInputs();
-    const pdfBytes = await generate({ template, inputs, plugins });
+    const pdfBytes = await generate({ template, inputs, plugins, options: { font: { Frutiger_baked: { data: state.customFontBytes, fallback: true } } } });
 
     // cleanup
     if (state.currentPdfUrl) {
@@ -245,7 +314,7 @@ async function executePdfGeneration() {
     elements.previewStatus.innerHTML = "";
   } catch (err) {
     console.error("PDF generation error:", err);
-    elements.previewStatus.innerHTML = `<span style="color: #ef4444;">⚠️ Fehler</span>`;
+    elements.previewStatus.innerHTML = `<span style="color: #ef4444;">⚠️ Fehler beim generieren</span>`;
   } finally {
     state.isGenerating = false;
     elements.loadingOverlay.style.display = "none";
@@ -327,7 +396,7 @@ function setupEventListeners() {
 
   // url/text input
   elements.urlInput.addEventListener("input", (e) => {
-    state.inputText = e.target.value;
+    state.inputUrlString = e.target.value;
     scheduleGenerate(200);
   });
 
@@ -362,6 +431,12 @@ function setupEventListeners() {
   elements.removeImgBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     removeImage();
+  });
+
+  // partner input
+  elements.partnerInput.addEventListener("input", (e) => {
+    state.inputPartnerString = e.target.value;
+    scheduleGenerate(200);
   });
 
   // download pdf btn

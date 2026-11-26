@@ -15,7 +15,7 @@
       <h1>SN-Card QR-Code-Aufsteller Generator</h1>
       <div class="cards-cont">
         <section class="card">
-          <h2 class="card-title">QR-Code Inhalt</h2>
+          <h2 class="card-title">QR-Code</h2>
 
           <div class="mode-toggle" role="tablist">
             <button id="urlTab" class="btn mode-toggle-btn active" role="tab" aria-controls="urlPane" aria-selected="true" type="button">
@@ -37,7 +37,7 @@
           </div>
 
           <div id="urlPane" class="tab-pane active" role="tabpanel">
-            <label class="input-label" for="urlInput">Ziel-URL oder Text des QR-Codes:</label>
+            <label class="input-label" for="urlInput">Ziel-URL oder Textinhalt des QR-Codes:</label>
             <input id="urlInput" class="text-input" type="text" value="" placeholder="https://www.sn.at/sn-card/" autocomplete="off" spellcheck="false" />
             <p class="input-hint">Der QR-Code wird 1:1 aus diesem Input erzeugt und somit kein URL&#x2011;shortening o.Ä. vorgenommen.</p>
           </div>
@@ -73,6 +73,15 @@
                 </button>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Partner</h2>
+          <div>
+            <label class="input-label" for="partnerInput">Name des SN-Card Partners:</label>
+            <input id="partnerInput" class="text-input" type="text" value="" placeholder="Salzburger Nachrichten" maxlength="160" autocomplete="on" spellcheck="true" />
+            <p class="input-hint">Der Name des Partners wird auf der Rückseite des PDFs zu sehen sein.</p>
           </div>
         </section>
 
