@@ -19,6 +19,8 @@
     --btnBorderRadius: 4px;
     --inputBorderSize: 2px;
     --outlineColor: var(--accentColorHover);
+
+    color-scheme: only dark;
   }
 
   *,
